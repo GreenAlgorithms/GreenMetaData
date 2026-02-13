@@ -12,6 +12,7 @@ from .forms import (
     OperationalImpactForm
 )
 from .models import BasicInformation
+from .utils import parse_yaml_to_form_data
 
 def index(request):
     return render(request, "home.html")
@@ -155,3 +156,20 @@ def computing_form_view(request):
         'operational_form': OperationalImpactForm(prefix='operational'),
     }
     return render(request, 'computing.html', context)
+
+@require_http_methods(["POST"])
+def upload_yaml(request):
+    try:
+        if 'file' not in request.FILES:
+            return JsonResponse({'error': 'No file uploaded'}, status=400)
+        
+        file = request.FILES['file']
+        if not file.name.endswith(('.yaml', '.yml')):
+            return JsonResponse({'error': 'Invalid file format. Please upload a YAML file.'}, status=400)
+            
+        content = file.read().decode('utf-8')
+        form_data = parse_yaml_to_form_data(content)
+        
+        return JsonResponse({'success': True, 'data': form_data})
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=400)

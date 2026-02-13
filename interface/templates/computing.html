@@ -42,6 +42,16 @@
                     <i class="fas fa-arrow-left"></i> Back
                 </a>
                 <h2 class="mb-0">Computing Impact Form</h2>
+                <div class="ms-auto">
+                    <input type="file" id="yaml-upload" accept=".yml,.yaml" style="display: none;">
+                    <button class="btn btn-outline-primary" onclick="document.getElementById('yaml-upload').click()">
+                        <i class="fas fa-file-upload"></i> Import YAML
+                    </button>
+                    <button class="btn btn-outline-info" id="resume-btn" style="display: none;"
+                        onclick="restoreSession()">
+                        <i class="fas fa-history"></i> Resume Session
+                    </button>
+                </div>
             </div>
 
             <!-- Basic Information Section -->
@@ -373,8 +383,8 @@
         </div>
 
         <!-- Live Preview Sidebar -->
-        <div class="col-md-4 position-fixed end-0"
-            style="top: 0; height: 100vh; background: #1e2124; padding: 2rem; border-radius: 12px 0 0 12px; box-shadow: -4px 0 15px rgba(0,0,0,0.1);">
+        <div class="col-md-4 position-sticky"
+            style="top: 2rem; height: calc(100vh - 2rem); align-self: flex-start; background: #1e2124; padding: 2rem; border-radius: 12px; box-shadow: -4px 0 15px rgba(0,0,0,0.1);">
             <h4 class="text-white mb-3">Live Preview</h4>
             <pre id="yml-preview" class="text-light p-3 bg-dark"
                 style="font-family: 'Monaco', 'Consolas', monospace; font-size: 0.9rem; white-space: pre-wrap; border-radius: 8px; max-height: calc(100vh - 6rem); overflow-y: auto;">Loading preview...</pre>
@@ -586,6 +596,118 @@
 
     // Initial preview update
     updatePreview();
+
+    // --- File Upload & Resume Session Logic ---
+
+    // 1. File Upload Handler
+    document.getElementById('yaml-upload').addEventListener('change', function (e) {
+        if (!e.target.files.length) return;
+
+        const file = e.target.files[0];
+        const formData = new FormData();
+        formData.append('file', file);
+
+        // Add CSRF token
+        const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        fetch('{% url "upload_yaml" %}', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-CSRFToken': csrftoken }
+        })
+            .then(response => response.json())
+            .then(result => {
+                if (result.success) {
+                    populateForm(result.data);
+                    alert('Import successful!');
+                } else {
+                    alert('Import failed: ' + result.error);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred during import.');
+            })
+            .finally(() => {
+                e.target.value = ''; // Reset input
+            });
+    });
+
+    // 2. Populate Form Helper
+    function populateForm(data) {
+        // Iterate over flat data keys
+        Object.entries(data).forEach(([key, value]) => {
+            // Handle array fields (Checkboxes)
+            if (key.endsWith('[]')) {
+                const cleanKey = key.replace('[]', '');
+                // Checkboxes might be prefixed in HTML (e.g. embodied-...)
+                // We try matching by name attribute ending with the key
+                const checkboxes = document.querySelectorAll(`input[type="checkbox"][name$="${cleanKey}"]`);
+                checkboxes.forEach(cb => {
+                    cb.checked = Array.isArray(value) && value.includes(cb.value);
+                });
+            } else {
+                // Handle standard inputs
+                // Try to find input by name (handling potential prefixes)
+                let input = document.querySelector(`[name="${key}"]`) ||
+                    document.querySelector(`[name="embodied-${key}"]`) ||
+                    document.querySelector(`[name="operational-${key}"]`);
+
+                if (input) {
+                    input.value = value;
+                    // Trigger input event to update validation/state
+                    input.dispatchEvent(new Event('input'));
+                }
+            }
+        });
+
+        // Refresh preview and data collection
+        ['basic-form', 'embodied-form', 'operational-form'].forEach(formId => {
+            collectFormData(document.getElementById(formId));
+        });
+    }
+
+    // 3. Auto-Save to LocalStorage
+    function saveToLocalStorage() {
+        localStorage.setItem('greenMetaData_computing', JSON.stringify(formData));
+        document.getElementById('resume-btn').style.display = 'inline-block';
+    }
+
+    // Debounced save
+    let saveTimer;
+    function triggerAutoSave() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveToLocalStorage, 1000);
+    }
+
+    // Hook into existing event listeners (add to the end of input listeners)
+    ['basic-form', 'embodied-form', 'operational-form'].forEach(formId => {
+        const form = document.getElementById(formId);
+        if (form) {
+            form.addEventListener('input', triggerAutoSave);
+            form.addEventListener('change', triggerAutoSave);
+        }
+    });
+
+    // 4. Check & Restore Session
+    window.restoreSession = function () {
+        const saved = localStorage.getItem('greenMetaData_computing');
+        if (saved) {
+            try {
+                const data = JSON.parse(saved);
+                populateForm(data); // Re-use the populate logic
+                // Provide visual feedback
+                alert('Session restored from local storage.');
+            } catch (e) {
+                console.error('Error restoring session:', e);
+            }
+        }
+    };
+
+    // On load, check if session exists
+    if (localStorage.getItem('greenMetaData_computing')) {
+        document.getElementById('resume-btn').style.display = 'inline-block';
+    }
 </script>
 {% endblock %}
 {% endblock %}
