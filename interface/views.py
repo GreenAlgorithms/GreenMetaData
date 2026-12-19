@@ -35,7 +35,7 @@ def get_yml_preview(request):
                         'Value (in kg Sb-eq)': request.GET.get('depletion_abiotic', ''),
                         'Source and method': request.GET.get('depletion_abiotic_source', '')
                     },
-                    'Particule Matter Emissions': {
+                    'Particulate Matter Emissions': {
                         'Value (disease incidence)': request.GET.get('particulate_matter', ''),
                         'Source and method': request.GET.get('particulate_matter_source', '')
                     },
